@@ -1,0 +1,53 @@
+{
+    "name": "jsx2py",
+    "version": "0.6.0",
+    "description": "React components, TSX or JSX, written in Python for Reacthon",
+    "author": "Florent Gallaire <fgallaire@gmail.com>",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/fronthon/jsx2py.git"
+    },
+    "bugs": {
+        "url": "https://github.com/fronthon/jsx2py/issues"
+    },
+    "keywords": [
+        "python",
+        "react",
+        "jsx",
+        "tsx",
+        "shadcn",
+        "reacthon"
+    ],
+    "type": "module",
+    "main": "./src/jsx2py.js",
+    "exports": {
+        ".": "./src/jsx2py.js",
+        "./convert": "./src/convert.js",
+        "./utils.py": "./src/utils.py",
+        "./package.json": "./package.json"
+    },
+    "bin": {
+        "jsx2py": "bin/jsx2py.js"
+    },
+    "files": [
+        "bin",
+        "src"
+    ],
+    "scripts": {
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "typescript": "~6.0.2"
+    },
+    "devDependencies": {
+        "class-variance-authority": "^0.7.1",
+        "cn": "^0.5.2",
+        "jsdom": "^29.1.1",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "reacthon": "file:../reacthon",
+        "vite": "^8.3.8",
+        "vitest": "^4.1.12"
+    }
+}

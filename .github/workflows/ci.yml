@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # jsx2py's helpers are tested against ../reacthon, itself developed against
+  # ../brycomp, ../bryntime and ../bryvend: they are checked out beside it, each
+  # installed with its own links.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: jsx2py
+
+      - name: Checkout the neighbours
+        run: |
+          git clone --depth 1 https://github.com/svelthon/bryvend.git
+          git clone --depth 1 https://github.com/svelthon/bryntime.git
+          git clone --depth 1 https://github.com/svelthon/brycomp.git
+          git clone --depth 1 https://github.com/fronthon/reacthon.git
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install
+        run: |
+          npm ci --prefix bryntime
+          npm ci --prefix brycomp
+          npm ci --prefix reacthon
+          npm ci --prefix jsx2py
+
+      - name: Test
+        working-directory: jsx2py
+        run: npm test
