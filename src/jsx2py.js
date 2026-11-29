@@ -20,7 +20,9 @@ const pad = (level) => '    '.repeat(level);
 
 // Python modules for the JavaScript ones shadcn/ui's sources name: a component
 // of its own, or one beside the file, as a block's page imports its form.
-const PYTHON_MODULES = { cn: 'utils', '@/lib/utils': 'utils', 'class-variance-authority': 'utils' };
+// Each table a name of the source looks up holds its own keys alone, as every
+// one below: `toString` or `constructor` is none of them.
+const PYTHON_MODULES = { __proto__: null, cn: 'utils', '@/lib/utils': 'utils', 'class-variance-authority': 'utils' };
 const pythonModule = (from) =>
     PYTHON_MODULES[from] ??
     (from.startsWith('@/components/ui/')
@@ -67,6 +69,7 @@ const references = (program, checker) => {
 
 // React's API under Reacthon's names.
 const HOOKS = {
+    __proto__: null,
     useState: 'use_state',
     useReducer: 'use_reducer',
     useEffect: 'use_effect',
@@ -87,7 +90,7 @@ const CALLED_AT_ONCE = new Set(['map', 'filter', 'flatMap', 'some', 'every', 'fi
 // React's own values a component may read, as a library's.
 const REACT_VALUES = new Set(['Children', 'Fragment', 'cloneElement', 'isValidElement', 'Suspense', 'StrictMode', 'Profiler', 'Activity', 'ViewTransition']);
 
-const GLOBALS = { window: ['browser', 'window'], document: ['browser', 'document'], Math: ['javascript', 'Math'], Date: ['javascript', 'Date'] };
+const GLOBALS = { __proto__: null, window: ['browser', 'window'], document: ['browser', 'document'], Math: ['javascript', 'Math'], Date: ['javascript', 'Date'] };
 const ON_WINDOW = new Set(['navigator', 'setTimeout', 'clearTimeout', 'matchMedia', 'innerWidth', 'Promise']);
 
 // Python's keywords, which no name can be, `from` of a date range, and its own
@@ -160,7 +163,7 @@ const BINARY = {
     [k.PercentToken]: ['%', MULTIPLY]
 };
 const ASSIGNMENTS = { [k.EqualsToken]: '=', [k.PlusEqualsToken]: '+=', [k.MinusEqualsToken]: '-=' };
-const TYPEOF = { string: 'str', number: '(int, float)', boolean: 'bool', object: 'dict' };
+const TYPEOF = { __proto__: null, string: 'str', number: '(int, float)', boolean: 'bool', object: 'dict' };
 // The DOM's names that Brython's DOMNode answers its own way: `canvas.width`
 // as the style's width, `children` a method, `input.select()` a query.
 const DOMNODE_PROPERTIES = new Set(['width', 'height', 'text', 'children']);
@@ -173,7 +176,7 @@ const COLLECTIONS = new Set(['Map', 'Set', 'ReadonlyMap', 'ReadonlySet']);
 // "fig"` a string as much as `string`, `1 | 2` a number.
 const allOf = (type, flag) => (type.isUnion() ? type.types.every((one) => one.flags & flag) : Boolean(type.flags & flag));
 
-const DOM_NAMES = { className: 'class', htmlFor: 'for' };
+const DOM_NAMES = { __proto__: null, className: 'class', htmlFor: 'for' };
 
 const string = (text) => JSON.stringify(text);
 const braces = (text) => text.replace(/\\/g, '\\\\').replace(/\{/g, '{{').replace(/\}/g, '}}');
@@ -195,7 +198,7 @@ const isAsync = (fn) => Boolean(fn.modifiers?.some((one) => one.kind === k.Async
 
 // JSX's character references, which its compiler reads as their characters and
 // htm leaves as they are written.
-const ENTITIES = { amp: '&', apos: "'", quot: '"', gt: '>', nbsp: ' ' };
+const ENTITIES = { __proto__: null, amp: '&', apos: "'", quot: '"', gt: '>', nbsp: ' ' };
 
 function decoded(text) {
     return text.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (whole, hex, decimal, name) => {
@@ -1882,6 +1885,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
             if (onText) {
                 const pad = args[1] === undefined || (ts.isStringLiteral(args[1]) && [...args[1].text].length === 1);
                 const plain = {
+                    __proto__: null,
                     trim: 'strip',
                     trimStart: 'lstrip',
                     trimLeft: 'lstrip',
@@ -2213,7 +2217,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
 
     const hookArguments = (hook, args, cx) => {
         const [first, ...rest] = args;
-        const names = { useEffect: 'effect', useLayoutEffect: 'effect', useState: 'initial', useMemo: 'compute', useCallback: 'callback' };
+        const names = { __proto__: null, useEffect: 'effect', useLayoutEffect: 'effect', useState: 'initial', useMemo: 'compute', useCallback: 'callback' };
 
         if (!first) return hook === 'useState' ? ['None'] : [];
         if (isFunction(first)) {

@@ -107,6 +107,14 @@ for (const value of VALUES) {
   written(`"pear".concat(${value})`, text('"pear"'), [arg(value)], ([x]) => [`return s.concat(${x})`])
 }
 written('"pear".concat(1, true, null)', text('"pear"'), [], () => ["return s.concat(1, true, null)"])
+for (const value of TEXTS) {
+  for (const method of ["toString", "valueOf"]) written(`${value}.${method}()`, text(value), [], () => [`return s.${method}()`])
+}
+
+// A name every JavaScript object inherits, a method's or a variable's.
+for (const name of ["constructor", "toString", "valueOf", "hasOwnProperty"]) {
+  written(`a variable named ${name}`, [], [], () => [`const ${name} = "kept"`, `return ${name}`])
+}
 
 // The cases' sources, their Python, and what each answers.
 const folder = join(import.meta.dirname, ".matrix")
