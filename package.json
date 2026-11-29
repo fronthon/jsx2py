@@ -1,7 +1,7 @@
 {
     "name": "jsx2py",
     "version": "0.6.0",
-    "description": "React components, TSX or JSX, written in Python for Reacthon",
+    "description": "React component to Python converter",
     "author": "Florent Gallaire <fgallaire@gmail.com>",
     "license": "MIT",
     "repository": {
