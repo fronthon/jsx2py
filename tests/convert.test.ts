@@ -208,7 +208,7 @@ def load(url, done):
     writeFileSync(join(project, "src/components/cut.tsx"), 'export function cut(text: string, from: number, to: number) {\n  return [text.substring(4, 1), text.substring(0, to), text.substring(2, to), text.substring(from, to)]\n}\n')
 
     expect(run("src/components/cut.tsx").stdout.trim()).toBe("written src/components/cut.py")
-    expect(read("src/components/cut.py")).toBe("from utils import substring\n\n\ndef cut(text, from_, to):\n    return [text[1:4], text[:max(to, 0)], substring(text, 2, to), substring(text, from_, to)]\n")
+    expect(read("src/components/cut.py")).toBe("from utils import substring\n\n\ndef cut(text, from_, to):\n    return [text[1:4], substring(text, 0, to), substring(text, 2, to), substring(text, from_, to)]\n")
   })
 
   it("writes Number() as JavaScript's own, 0 of an empty text where float() raises", () => {
@@ -433,9 +433,9 @@ def placed(labels, text, needle, at):
         index_of(labels, "pear", -1),
         last_index_of(labels, "pear", at),
         "e" in text[2:],
-        text.find("e", max(at, 0)),
-        text.find(needle, min(max(at, 0), len(text))),
-        text.rfind("e", 0, max(at, 0) + 1),
+        index_of(text, "e", at),
+        index_of(text, needle, at),
+        last_index_of(text, "e", at),
     ]
 `)
   })

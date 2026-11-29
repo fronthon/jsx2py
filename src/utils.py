@@ -3,8 +3,11 @@ winning over an earlier one it conflicts with, cva() names a component's
 classes after its variants, closest() finds an element's ancestor, sort()
 sorts by a function that compares two items, reduce() combines them, pop()
 and splice() take items off a list, at() reads one, index_of() and
-last_index_of() find its place, substring() cuts a text, and keys(), values()
-and entries() read a dict in an object's order, as JavaScript's do."""
+last_index_of() find its place, substring(), substr(), char_at(),
+char_code_at(), code_point_at(), starts_with(), ends_with(), pad_start(),
+pad_end() and repeat() read and cut a text, each place read as to_integer()
+reads it, and keys(), values() and entries() read a dict in an object's
+order, as JavaScript's do."""
 
 from browser import window
 from javascript import NULL
@@ -90,11 +93,31 @@ def pop(items, at=-1):
     return items.pop(at) if items else None
 
 
+# Past any place a list or a text holds, where JavaScript reads an infinity.
+_FAR = 2 ** 53
+
+
+def to_integer(value):
+    """JavaScript's ToIntegerOrInfinity, by which its methods read a place or a
+    count: a fraction cut toward 0, NaN and None 0, an infinity past any place
+    a list or a text holds."""
+    if value is None or value != value:
+        return 0
+    if isinstance(value, float) and abs(value) == float("inf"):
+        return _FAR if value > 0 else -_FAR
+    return int(value)
+
+
+def _within(place, size):
+    # A place counted from the end where it is negative, within the list or the text.
+    return max(size + place, 0) if place < 0 else min(place, size)
+
+
 def at(items, index):
     """JavaScript's at() of a list or a str: the item at the index, counted
     from the end where negative, None past either end, JavaScript's
     undefined."""
-    index = int(index)
+    index = to_integer(index)
     return items[index] if -len(items) <= index < len(items) else None
 
 
@@ -102,9 +125,77 @@ def substring(text, start, end=None):
     """JavaScript's substring(): the text between two places, each read as 0
     below the start and as the length past the end, in either order."""
     size = len(text)
-    start = min(max(int(start), 0), size)
-    end = size if end is None else min(max(int(end), 0), size)
+    start = min(max(to_integer(start), 0), size)
+    end = size if end is None else min(max(to_integer(end), 0), size)
     return text[min(start, end):max(start, end)]
+
+
+def substr(text, start, length=None):
+    """JavaScript's substr(): as many characters as asked from start, counted
+    from the end where negative, all past it where no length is given."""
+    size = len(text)
+    start = _within(to_integer(start), size)
+    length = size if length is None else min(max(to_integer(length), 0), size)
+    return text[start:start + length]
+
+
+def char_at(text, index=0):
+    """JavaScript's charAt(): the character at the place, "" past either end."""
+    index = to_integer(index)
+    return text[index] if 0 <= index < len(text) else ""
+
+
+def char_code_at(text, index=0):
+    """JavaScript's charCodeAt(): the code of the character at the place, NaN
+    past either end."""
+    index = to_integer(index)
+    return ord(text[index]) if 0 <= index < len(text) else float("nan")
+
+
+def code_point_at(text, index=0):
+    """JavaScript's codePointAt(): the code of the character at the place,
+    None past either end, JavaScript's undefined."""
+    index = to_integer(index)
+    return ord(text[index]) if 0 <= index < len(text) else None
+
+
+def starts_with(text, search, start=0):
+    """JavaScript's startsWith(): whether the text holds search at the place,
+    read within the text."""
+    return text.startswith(search, min(max(to_integer(start), 0), len(text)))
+
+
+def ends_with(text, search, end=None):
+    """JavaScript's endsWith(): whether the text holds search just before the
+    place, read within the text, its end where none is given."""
+    end = len(text) if end is None else min(max(to_integer(end), 0), len(text))
+    return text.endswith(search, 0, end)
+
+
+def _padding(text, length, fill):
+    # What padStart() and padEnd() add: fill repeated and cut to the length asked.
+    missing = to_integer(length) - len(text)
+    return (fill * (missing // len(fill) + 1))[:missing] if missing > 0 and fill else ""
+
+
+def pad_start(text, length, fill=" "):
+    """JavaScript's padStart(): the text after fill, repeated and cut so that
+    the whole is as long as asked."""
+    return _padding(text, length, fill) + text
+
+
+def pad_end(text, length, fill=" "):
+    """JavaScript's padEnd(): the text before fill, repeated and cut so that
+    the whole is as long as asked."""
+    return text + _padding(text, length, fill)
+
+
+def repeat(text, count):
+    """JavaScript's repeat(): the text as many times as asked; a negative or an
+    infinite count JavaScript's RangeError."""
+    if to_integer(count) < 0 or to_integer(count) == _FAR:
+        raise ValueError(f"Invalid count value: {count}")
+    return text * to_integer(count)
 
 
 def _found(one, value):
@@ -115,10 +206,13 @@ def _found(one, value):
 def index_of(items, value, start=0):
     """JavaScript's indexOf() of a list: where the value first stands, from
     start on, counted from the end where negative, -1 where it does not; the
-    value read once, before the search, as JavaScript reads an argument."""
+    value read once, before the search, as JavaScript reads an argument. Of a
+    str, where the text first stands from start on, read within the text."""
     size = len(items)
-    start = int(start)
-    for at in range(max(size + start, 0) if start < 0 else start, size):
+    start = to_integer(start)
+    if isinstance(items, str):
+        return items.find(value, min(max(start, 0), size))
+    for at in range(_within(start, size), size):
         if _found(items[at], value):
             return at
     return -1
@@ -127,9 +221,13 @@ def index_of(items, value, start=0):
 def last_index_of(items, value, start=None):
     """JavaScript's lastIndexOf() of a list: where the value last stands, at
     start or before it, counted from the end where negative, -1 where it does
-    not."""
+    not. Of a str, where the text last starts at start or before it, read
+    within the text, its end where start is none or NaN."""
     size = len(items)
-    start = size - 1 if start is None else int(start)
+    if isinstance(items, str):
+        start = size if start is None or start != start else min(max(to_integer(start), 0), size)
+        return items.rfind(value, 0, start + len(value))
+    start = size - 1 if start is None else to_integer(start)
     for at in range(min(start, size - 1) if start >= 0 else size + start, -1, -1):
         if _found(items[at], value):
             return at
@@ -141,8 +239,8 @@ def splice(items, start, *rest):
     start, counted from its end where negative, all past it where no count is
     given, the others put in their place; the ones taken off handed back."""
     size = len(items)
-    start = max(size + start, 0) if start < 0 else min(start, size)
-    count = size - start if not rest else min(max(rest[0], 0), size - start)
+    start = _within(to_integer(start), size)
+    count = size - start if not rest else min(max(to_integer(rest[0]), 0), size - start)
     taken = items[start:start + count]
     items[start:start + count] = list(rest[1:])
     return taken

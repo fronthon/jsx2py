@@ -1823,22 +1823,39 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 if (method === 'findIndex') return [`next((${index} ${over} if ${test}), -1)`, PRIMARY];
                 return [`${method === 'some' ? 'any' : 'all'}(${test} ${over})`, PRIMARY];
             }
-            // A search from a place, `includes("pear", 1)`: a list's counted
-            // from its end where it is negative, a string's from its start.
-            const start = (one) => {
-                const at = ts.isNumericLiteral(unwrap(one)) ? Number(unwrap(one).text) : null;
+            // A number written, `1.9`, `-1`, `NaN`, as JavaScript reads it, or
+            // null; and a place as JavaScript's methods read it, its
+            // ToIntegerOrInfinity: a number written cut toward 0 as it is
+            // translated, any other value by utils.py's to_integer().
+            const written = (one) => {
+                const at = unwrap(one);
 
-                return at === null ? `max(${expr(one, inner)}, 0)` : at > 0 ? String(at) : '';
+                if (ts.isNumericLiteral(at)) return Number(at.text);
+                if (ts.isPrefixUnaryExpression(at) && at.operator === k.MinusToken && ts.isNumericLiteral(unwrap(at.operand))) return -Number(unwrap(at.operand).text);
+                return ts.isIdentifier(at) && (at.text === 'NaN' || at.text === 'Infinity') ? Number(at.text) : null;
+            };
+            const counted = (one) => (Number.isNaN(written(one)) ? 0 : Number.isFinite(written(one)) ? Math.trunc(written(one)) || 0 : null);
+            const place = (one) => {
+                if (counted(one) !== null) return String(counted(one));
+                helper('to_integer');
+                return `to_integer(${expr(one, inner)})`;
+            };
+            const helped = (name) => {
+                helper(name);
+                return [`${name}(${[object, ...args].map((one) => expr(one, inner)).join(', ')})`, PRIMARY];
             };
 
             // JavaScript reads the receiver before what it looks for, where
             // Python's `in` reads its left first: of two that both run code, a
-            // search that reads them in JavaScript's order.
+            // search that reads them in JavaScript's order; from a place
+            // written, the text past it, `includes("pear", 1)`, from any
+            // other, utils.py's index_of().
             if (method === 'includes' && args.length <= 2 && sized(object) && onText) {
-                if (ordered(object, args[0])) return [`${expr(args[0], inner, COMPARE + 1)} in ${args[1] ? `${own}[${start(args[1])}:]` : expr(object, inner, COMPARE + 1)}`, COMPARE];
-                if (!args[1]) return [`${own}.find(${expr(args[0], inner)}) != -1`, COMPARE];
-                if (!pure(object)) unsupported(node, 'an includes from a place, of a text and what it looks for that both run code');
-                return [`${own}.find(${expr(args[0], inner)}, min(${start(args[1]) || '0'}, len(${expr(object, inner)}))) != -1`, COMPARE];
+                const from = args[1] ? counted(args[1]) : 0;
+
+                if (from === null || (args[1] && !ordered(object, args[0]))) return [`${helped('index_of')[0]} != -1`, COMPARE];
+                if (ordered(object, args[0])) return [`${expr(args[0], inner, COMPARE + 1)} in ${from > 0 ? `${own}[${from}:]` : expr(object, inner, COMPARE + 1)}`, COMPARE];
+                return [`${own}.find(${expr(args[0], inner)}) != -1`, COMPARE];
             }
             // A list or a dict looked for in a list, by identity, as includes()
             // finds an object; a list searched from a place.
@@ -1872,49 +1889,47 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                     toUpperCase: 'upper',
                     toLocaleUpperCase: 'upper'
                 };
-                const number = (one) => (ts.isNumericLiteral(unwrap(one)) ? Number(unwrap(one).text) : null);
-                // `i + 1` written out where i is a number written.
-                const after = (one, by) => (number(one) !== null ? String(number(one) + by) : `${expr(one, inner, ADD)} + ${by}`);
-
                 if (plain[method] && args.length === 0) return [`${own}.${plain[method]}()`, PRIMARY];
                 if (method === 'valueOf' && args.length === 0) return [expr(object, inner), PRIMARY];
-                // `name.charAt(0)`, the one character there, or "" past the end.
+                // `name.charAt(0)`, the one character there, or "" past either
+                // end: at a place written at 0 or past it a slice, utils.py's
+                // char_at() at any other; a code, NaN or undefined past either
+                // end, utils.py's char_code_at() and code_point_at().
                 if (method === 'charAt' && args.length <= 1) {
-                    const at = args[0] ?? ts.factory.createNumericLiteral(0);
+                    const at = args[0] ? counted(args[0]) : 0;
 
-                    return [`${own}[${number(at) === 0 ? '' : expr(at, inner)}:${after(at, 1)}]`, PRIMARY];
+                    return at !== null && at >= 0 ? [`${own}[${at || ''}:${at + 1}]`, PRIMARY] : helped('char_at');
                 }
-                if ((method === 'charCodeAt' || method === 'codePointAt') && args.length <= 1) return [`ord(${own}[${args[0] ? expr(args[0], inner) : '0'}])`, PRIMARY];
+                if (method === 'charCodeAt' && args.length <= 1) return helped('char_code_at');
+                if (method === 'codePointAt' && args.length <= 1) return helped('code_point_at');
                 if (method === 'concat') {
                     const text = (one) => (textual(one) ? expr(one, inner, ADD + 1) : `str(${expr(one, inner)})`);
 
                     return [[expr(object, inner, ADD), ...args.map(text)].join(' + '), ADD];
                 }
                 if (method === 'lastIndexOf' && args.length === 1) return [`${own}.rfind(${expr(args[0], inner)})`, PRIMARY];
-                // `s.lastIndexOf(text, at)`: the last place at `at` or before
-                // it, where Python's rfind() takes the end of what it finds.
-                if (method === 'lastIndexOf' && args.length === 2) {
-                    const length = ts.isStringLiteral(args[0]) ? String([...args[0].text].length) : pure(args[0]) ? `len(${expr(args[0], inner)})` : unsupported(node, 'a lastIndexOf from a place of what a call hands');
-                    const end = number(args[1]) !== null ? (number(args[1]) > 0 ? `${number(args[1])} + ${length}` : length) : `max(${expr(args[1], inner)}, 0) + ${length}`;
-
-                    return [`${own}.rfind(${expr(args[0], inner)}, 0, ${end})`, PRIMARY];
-                }
+                // `s.lastIndexOf(text, at)`, the last place at `at` or before
+                // it: utils.py's last_index_of(), as of a list.
+                if (method === 'lastIndexOf' && args.length === 2) return helped('last_index_of');
                 // `s.substring(a, b)`, where JavaScript reads a negative as 0,
-                // and its two bounds in either order: written numbers put in
-                // order, a start at 0 never past the end, utils.py's substring()
-                // for the others.
+                // and its two bounds in either order: places written put in
+                // order, utils.py's substring() where either is not.
                 if (method === 'substring' && args.length >= 1 && args.length <= 2) {
-                    const bound = (one) => (number(one) !== null ? String(Math.max(0, number(one))) : `max(${expr(one, inner)}, 0)`);
-                    const [start, end] = args.length === 2 && number(args[0]) !== null && number(args[1]) !== null && number(args[0]) > number(args[1]) ? [args[1], args[0]] : args;
+                    const [start, end] = args.map(counted);
 
-                    if (end && number(start) !== 0 && (number(start) === null || number(end) === null)) {
-                        helper('substring');
-                        return [`substring(${expr(object, inner)}, ${expr(start, inner)}, ${expr(end, inner)})`, PRIMARY];
-                    }
-                    return [`${own}[${number(start) === 0 ? '' : bound(start)}:${end ? bound(end) : ''}]`, PRIMARY];
+                    if (start === null || (args[1] && end === null)) return helped('substring');
+
+                    const [low, high] = args[1] ? [Math.max(Math.min(start, end), 0), Math.max(start, end, 0)] : [Math.max(start, 0), ''];
+
+                    return [`${own}[${low || ''}:${high}]`, PRIMARY];
                 }
+                // `s.substr(a, n)`: places written at 0 or past it a slice,
+                // utils.py's substr() for any other.
                 if (method === 'substr' && args.length >= 1 && args.length <= 2) {
-                    return [`${own}[${expr(args[0], inner)}:${args[1] ? `${expr(args[0], inner, ADD)} + ${expr(args[1], inner, ADD + 1)}` : ''}]`, PRIMARY];
+                    const [start, length] = args.map(counted);
+
+                    if (start === null || start < 0 || (args[1] && length === null)) return helped('substr');
+                    return [`${own}[${start || ''}:${args[1] ? start + Math.max(length, 0) : ''}]`, PRIMARY];
                 }
                 // `s.split(",")` as Python's, `s.split("")` its characters, and
                 // `s.split()` the string alone, as JavaScript splits them.
@@ -1930,12 +1945,24 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                     need('browser', 'window');
                     return [`window.String.prototype.${method}.call(${[expr(object, inner), ...args.map((one) => expr(one, inner))].join(', ')})`, PRIMARY];
                 }
-                if (method === 'startsWith' && args.length <= 2) return [`${own}.startswith(${args.map((one) => expr(one, inner)).join(', ')})`, PRIMARY];
+                // From a place, read within the text, utils.py's starts_with()
+                // and ends_with(), whose place is where the text ends.
+                if (method === 'startsWith' && args.length === 1) return [`${own}.startswith(${expr(args[0], inner)})`, PRIMARY];
                 if (method === 'endsWith' && args.length === 1) return [`${own}.endswith(${expr(args[0], inner)})`, PRIMARY];
-                if ((method === 'padStart' || method === 'padEnd') && pad) {
-                    return [`${own}.${method === 'padStart' ? 'rjust' : 'ljust'}(${args.map((one) => expr(one, inner)).join(', ')})`, PRIMARY];
+                if (method === 'startsWith' && args.length === 2) return helped('starts_with');
+                if (method === 'endsWith' && args.length === 2) return helped('ends_with');
+                // A length written and a pad of one character, Python's own;
+                // utils.py's pad_start() and pad_end() for the others.
+                if ((method === 'padStart' || method === 'padEnd') && args.length >= 1 && args.length <= 2) {
+                    if (!pad || counted(args[0]) === null) return helped(method === 'padStart' ? 'pad_start' : 'pad_end');
+                    return [`${own}.${method === 'padStart' ? 'rjust' : 'ljust'}(${[String(counted(args[0])), ...args.slice(1).map((one) => expr(one, inner))].join(', ')})`, PRIMARY];
                 }
-                if (method === 'repeat' && args.length === 1) return [`${expr(object, inner, MULTIPLY)} * ${expr(args[0], inner, MULTIPLY + 1)}`, MULTIPLY];
+                // A count written at 0 or past it, Python's *; utils.py's
+                // repeat() for any other, which raises as JavaScript does.
+                if (method === 'repeat' && args.length === 1) {
+                    if (counted(args[0]) === null || counted(args[0]) < 0) return helped('repeat');
+                    return [`${expr(object, inner, MULTIPLY)} * ${counted(args[0])}`, MULTIPLY];
+                }
                 if (method === 'replaceAll' && args.length === 2 && !ts.isRegularExpressionLiteral(args[0])) return [`${own}.replace(${expr(args[0], inner)}, ${expr(args[1], inner)})`, PRIMARY];
                 if (method === 'replace' && args.length === 2 && !ts.isRegularExpressionLiteral(args[0]) && !isFunction(args[1])) {
                     return [`${own}.replace(${expr(args[0], inner)}, ${expr(args[1], inner)}, 1)`, PRIMARY];
@@ -1991,22 +2018,20 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 return [`window.Number.prototype.toLocaleString.call(${[expr(object, inner), ...args.map((one) => expr(one, inner))].join(', ')})`, PRIMARY];
             }
             if (method === 'toString' && args.length === 0) return [`str(${expr(object, inner)})`, PRIMARY];
-            // A string's find() is -1 where it finds nothing, as indexOf is; a
-            // list's index() raises: utils.py's index_of(), which reads what it
-            // looks for once.
+            // A string's find() is -1 where it finds nothing, as indexOf is,
+            // from a place written at 0 or before it; a list's index() raises:
+            // utils.py's index_of(), which reads what it looks for once, and a
+            // text's place within it.
             if (method === 'indexOf' && args.length <= 2 && sized(object)) {
-                // A text's from a place at most its end, where JavaScript
-                // finds "" past it.
-                if (onText && args[1] && start(args[1]) && !(ts.isStringLiteral(args[0]) && args[0].text)) {
-                    if (!pure(object)) unsupported(node, 'an indexOf from a place of a text a call hands, which may look for ""');
-                    return [`${own}.find(${expr(args[0], inner)}, min(${start(args[1])}, len(${expr(object, inner)})))`, PRIMARY];
-                }
-                if (onText) return [`${own}.find(${expr(args[0], inner)}${args[1] && start(args[1]) ? `, ${start(args[1])}` : ''})`, PRIMARY];
-                helper('index_of');
-                return [`index_of(${[object, ...args].map((one) => expr(one, inner)).join(', ')})`, PRIMARY];
+                if (onText && (!args[1] || (counted(args[1]) !== null && counted(args[1]) <= 0))) return [`${own}.find(${expr(args[0], inner)})`, PRIMARY];
+                return helped('index_of');
             }
+            // A slice of places as JavaScript reads them, which Python's
+            // slice then counts as JavaScript does; `undefined` none.
             if (method === 'slice' && args.length <= 2 && sized(object)) {
-                return [`${expr(object, inner, PRIMARY)}[${args.map((one) => expr(one, inner)).join(':')}${args.length < 2 ? ':' : ''}]`, PRIMARY];
+                const bound = (one) => (ts.isIdentifier(unwrap(one)) && unwrap(one).text === 'undefined' ? '' : place(one));
+
+                return [`${expr(object, inner, PRIMARY)}[${args.map(bound).join(':')}${args.length < 2 ? ':' : ''}]`, PRIMARY];
             }
             // Brython's DOMNode.closest() raises KeyError where the DOM's is null.
             if (method === 'closest' && args.length === 1 && domElement(object)) {
