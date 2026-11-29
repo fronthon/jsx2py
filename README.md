@@ -1,6 +1,12 @@
 # jsx2py
 
-**React components, TSX or JSX, written in Python for Reacthon.**
+**React components, TSX or JSX, written in Python for
+[Reacthon](https://github.com/fronthon/reacthon), by the converter that writes
+[Reacthon UI](https://github.com/fronthon/reacthon-ui)'s components from
+shadcn/ui's.**
+
+[Try it in the browser](https://fronthon.github.io/jsx2py/): paste a component,
+read its Python.
 
 ```tsx
 export function TodoList({ title }: { title: string }) {
@@ -69,9 +75,9 @@ something else: `indexOf()` is no `index()`, which raises, `===` compares an
 object by identity, `??` reads its left side once. What it cannot write, it
 names rather than guesses, and leaves the file out.
 
-It writes [Reacthon UI](https://github.com/fronthon/reacthon-ui)'s components
-from shadcn/ui's, on its 24 presets, with their blocks and the pages of
-shadcn/ui's site, each rendered beside its TSX one and compared with it.
+Reacthon UI's are written so on all 24 of its presets, with their blocks and
+the pages of shadcn/ui's site, each rendered beside its TSX one and compared
+with it.
 
 ## Convert a project
 

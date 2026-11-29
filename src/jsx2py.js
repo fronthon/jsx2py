@@ -3485,6 +3485,9 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
     return translate;
 }
 
+// The options of a program with no tsconfig of its own.
+const DEFAULTS = { jsx: ts.JsxEmit.Preserve, strict: true, skipLibCheck: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 };
+
 // The TypeScript program of the files, for its checker: the project's own
 // tsconfig where there is one, a Vite project's `tsconfig.app.json`, which
 // holds its paths, or a Next.js project's `tsconfig.json`; `aliases` in place
@@ -3492,9 +3495,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
 function compilerOptions(aliases) {
     const config =
         ts.findConfigFile(process.cwd(), ts.sys.fileExists, 'tsconfig.app.json') ?? ts.findConfigFile(process.cwd(), ts.sys.fileExists, 'tsconfig.json');
-    const options = config
-        ? ts.parseJsonConfigFileContent(ts.readConfigFile(config, ts.sys.readFile).config, ts.sys, dirname(config)).options
-        : { jsx: ts.JsxEmit.Preserve, strict: true, skipLibCheck: true, moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 };
+    const options = config ? ts.parseJsonConfigFileContent(ts.readConfigFile(config, ts.sys.readFile).config, ts.sys, dirname(config)).options : DEFAULTS;
 
     return { ...options, paths: aliases ?? options.paths, allowJs: true, noEmit: true };
 }
@@ -3576,4 +3577,47 @@ export function convertFiles(files, aliases) {
             return { file: path, error: error.message };
         }
     });
+}
+
+const PARSED = new Map();
+
+// One source's Python, or why it is left out, its program held in memory, as
+// a page holds it, which has no disk: the files it reads, TypeScript's libs
+// under `/lib/` and React's types under `/node_modules/`, handed by path.
+export function convertSource(text, files) {
+    const name = '/component.tsx';
+    const held = new Map([...files, [name, text]]);
+    // A lib read once, the source at each call.
+    const parsed = (path, version) => {
+        const known = PARSED.get(path);
+
+        if (path !== name && known?.text === held.get(path)) return known;
+
+        const one = ts.createSourceFile(path, held.get(path), version);
+
+        if (path !== name) PARSED.set(path, one);
+        return one;
+    };
+    const host = {
+        getSourceFile: (path, version) => (held.has(path) ? parsed(path, version) : undefined),
+        getDefaultLibFileName: () => '/lib/lib.d.ts',
+        getDefaultLibLocation: () => '/lib',
+        getCurrentDirectory: () => '/',
+        getCanonicalFileName: (path) => path,
+        useCaseSensitiveFileNames: () => true,
+        getNewLine: () => '\n',
+        fileExists: (path) => held.has(path),
+        readFile: (path) => held.get(path),
+        directoryExists: (path) => [...held.keys()].some((one) => one.startsWith(`${path}/`)),
+        getDirectories: () => [],
+        writeFile: () => {}
+    };
+    const program = ts.createProgram([name], { ...DEFAULTS, lib: ['lib.es2023.d.ts', 'lib.dom.d.ts'], noEmit: true }, host);
+
+    try {
+        return { python: moduleTranslator(program.getSourceFile(name), program.getTypeChecker(), program, new Set([name]))() };
+    } catch (error) {
+        if (!(error instanceof Unsupported)) throw error;
+        return { error: error.message };
+    }
 }

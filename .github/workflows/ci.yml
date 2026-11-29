@@ -48,3 +48,52 @@ jobs:
       - name: Test
         working-directory: jsx2py
         run: npm test
+
+  # The page that converts a component in the browser, built with paths
+  # relative to it, so that Pages serves it under the repository's name. Only
+  # from main, and only once the tests pass. Reacthon beside it, which its
+  # install links, though the page reads nothing of it.
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: jsx2py
+
+      - name: Checkout Reacthon
+        run: git clone --depth 1 https://github.com/fronthon/reacthon.git
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install
+        run: npm ci --prefix jsx2py
+
+      - name: Build the page
+        working-directory: jsx2py
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: jsx2py/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
