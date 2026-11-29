@@ -99,7 +99,7 @@ describe("npx jsx2py", () => {
     // What JavaScript does not type, as the project hands it: a person a dict.
     expect(read("cra/src/Card.py")).toBe('def Card(person=None, **_):\n    return t"<p>{person["name"]}</p>"\n')
     expect(read("cra/src/App.py")).toContain('from Card import Card\nfrom data import people\nfrom hooks import use_count\n')
-    expect(read("cra/src/App.py")).toContain('{"Clicked " + str(count)}')
+    expect(read("cra/src/App.py")).toContain('{"Clicked " + to_string(count)}')
   })
 
   it("says nothing of a component's .py the project has", () => {

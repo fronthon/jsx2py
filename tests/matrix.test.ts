@@ -2,7 +2,7 @@
 // JavaScript's built-in methods, as ECMAScript defines them, run as written and
 // as jsx2py writes them in Python: each method of a list and a text, on each
 // kind of value its arguments take, a fraction, a negative, NaN, a place past
-// either end; each written with its arguments as they are and through names of
+// either end, `true`, `null` and `undefined` written as text; each written with its arguments as they are and through names of
 // their types, which the translation reads otherwise. The two answers are the
 // same, or the translation refuses the file.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
@@ -35,8 +35,15 @@ const LISTS = [
   { name: "texts", type: "string", value: '["pear", "fig", "pear"]', items: ['"pear"', '"fig"', '"kiwi"'] },
   { name: "numbers", type: "number", value: "[1, 0, 2, 1]", items: ["1", "0", "3"] },
 ]
-const listOf = (list: (typeof LISTS)[number]) => [`const xs: (${list.type})[] = ${list.value}`]
+const MIXED = [
+  ...LISTS,
+  { name: "fractions", type: "number", value: "[1.5, 0, -0, NaN]", items: ["1.5", "0", "-0", "NaN"] },
+  { name: "numbers and booleans", type: "number | boolean", value: "[1, 0, true, false]", items: ["1", "0", "true", "false"] },
+  { name: "texts and nones", type: "string | null | undefined", value: '["a", null, undefined, ""]', items: ['"a"', "null", "undefined", '""'] },
+]
+const listOf = (list: (typeof MIXED)[number]) => [`const xs: (${list.type})[] = ${list.value}`]
 const TEXTS = ['"pear"', '""', '"a,b,,c"', '"  pad  "']
+const VALUES = ["true", "false", "0", "1", "-0", "1.5", "2", "-1.5", "NaN", "Infinity", "null", "undefined", '""', '"a"', '"0"']
 
 // A list's searches, by each item and from each place.
 for (const list of LISTS) {
@@ -85,6 +92,21 @@ for (const length of ["2", "6", "1.9", "-1", "NaN"]) {
     for (const fill of ['"*"', '"ab"', '""']) written(`"pear".${method}(${length}, ${fill})`, text('"pear"'), [arg(length), arg(fill)], ([n, f]) => [`return s.${method}(${n}, ${f})`])
   }
 }
+
+// What a list and a value are as text, as JavaScript writes them.
+for (const list of MIXED) {
+  written(`${list.name}.join()`, listOf(list), [], () => ["return xs.join()"])
+  for (const separator of ['""', '"/"']) written(`${list.name}.join(${separator})`, listOf(list), [arg(separator)], ([sep]) => [`return xs.join(${sep})`])
+  written(`String(${list.name})`, listOf(list), [], () => ["return String(xs)"])
+  written(`${list.name}.toString()`, listOf(list), [], () => ["return xs.toString()"])
+}
+for (const value of VALUES) {
+  written(`String(${value})`, [], [arg(value)], ([x]) => [`return String(${x})`])
+  written(`\`\${${value}}\``, [], [arg(value)], ([x]) => [`return \`<\${${x}}>\``])
+  written(`"x" + ${value}`, [], [arg(value)], ([x]) => [`return "x" + ${x}`])
+  written(`"pear".concat(${value})`, text('"pear"'), [arg(value)], ([x]) => [`return s.concat(${x})`])
+}
+written('"pear".concat(1, true, null)', text('"pear"'), [], () => ["return s.concat(1, true, null)"])
 
 // The cases' sources, their Python, and what each answers.
 const folder = join(import.meta.dirname, ".matrix")

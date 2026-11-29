@@ -6,8 +6,8 @@ and splice() take items off a list, at() reads one, index_of() and
 last_index_of() find its place, substring(), substr(), char_at(),
 char_code_at(), code_point_at(), starts_with(), ends_with(), pad_start(),
 pad_end() and repeat() read and cut a text, each place read as to_integer()
-reads it, and keys(), values() and entries() read a dict in an object's
-order, as JavaScript's do."""
+reads it, to_string() and join() write a value as text, and keys(), values()
+and entries() read a dict in an object's order, as JavaScript's do."""
 
 from browser import window
 from javascript import NULL
@@ -196,6 +196,31 @@ def repeat(text, count):
     if to_integer(count) < 0 or to_integer(count) == _FAR:
         raise ValueError(f"Invalid count value: {count}")
     return text * to_integer(count)
+
+
+def to_string(value):
+    """JavaScript's String(): a value as JavaScript writes it as text, true and
+    false, null and undefined, a number by JavaScript's own, 1 of 1.0 and NaN,
+    a list its items joined by commas, an object [object Object]."""
+    if value is None:
+        return "undefined"
+    if value is NULL:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return window.String(value)
+    if isinstance(value, (list, tuple)):
+        return join(value)
+    return "[object Object]" if isinstance(value, dict) else str(value)
+
+
+def join(items, separator=","):
+    """JavaScript's join(): each item as to_string() writes it, null and
+    undefined as nothing, between the separators."""
+    return separator.join("" if item is None or item is NULL else to_string(item) for item in items)
 
 
 def _found(one, value):

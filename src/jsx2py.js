@@ -1074,6 +1074,14 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
     const numeric = (node) => allOf(checker.getNonNullableType(typeOf(node)), ts.TypeFlags.NumberLike);
     const boolean = (node) => allOf(checker.getNonNullableType(typeOf(node)), ts.TypeFlags.BooleanLike);
     const textual = (node) => allOf(checker.getNonNullableType(typeOf(node)), ts.TypeFlags.StringLike);
+    // A value as JavaScript writes it as text: a str as it is, any other by
+    // utils.py's to_string(), `true` and `null`, `NaN`, `1` of 1.0, a list's
+    // items.
+    const asText = (node, cx, level) => {
+        if (textual(node) && !nullable(node)) return expr(node, cx, level);
+        helper('to_string');
+        return `to_string(${expr(node, cx)})`;
+    };
     // An element of the page, which Brython hands over as its DOMNode.
     const domElement = (node) => {
         const symbol = checker.getNonNullableType(typeOf(node)).getSymbol();
@@ -1244,9 +1252,9 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                         .replace(/\}/g, '}}');
                 let out = text(node.head.text);
 
-                // A boolean as JavaScript writes it: `true`, not `True`.
+                // Each value as JavaScript writes it: `true`, not `True`.
                 for (const span of node.templateSpans) {
-                    const value = boolean(span.expression) ? `str(${expr(span.expression, inner)}).lower()` : expr(span.expression, inner);
+                    const value = asText(span.expression, inner);
 
                     out += `{${value.startsWith('{') ? ` ${value} ` : value}}${text(span.literal.text)}`;
                 }
@@ -1511,12 +1519,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
 
         // `"Todo " + (i + 1)`, a string and what JavaScript writes as one: a
         // boolean `true`, not `True`.
-
-        if (operator === k.PlusToken && textual(node)) {
-            const text = (one, level) => (textual(one) ? expr(one, cx, level) : boolean(one) ? `str(${expr(one, cx)}).lower()` : `str(${expr(one, cx)})`);
-
-            return [`${text(node.left, ADD)} + ${text(node.right, ADD + 1)}`, ADD];
-        }
+        if (operator === k.PlusToken && textual(node)) return [`${asText(node.left, cx, ADD)} + ${asText(node.right, cx, ADD + 1)}`, ADD];
 
         const [word, level] = BINARY[operator] ?? unsupported(node, 'an operator');
 
@@ -1755,7 +1758,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
         const text = callee.getText();
 
         if (text === 'Array.isArray') return [`isinstance(${expr(args[0], inner)}, list)`, PRIMARY];
-        if (text === 'String') return [`str(${expr(args[0], inner)})`, PRIMARY];
+        if (text === 'String') return [asText(args[0], inner, PRIMARY), PRIMARY];
         // JavaScript's own Number(), 0 of "" and NaN of "abc" where float()
         // raises, 12 of "12" where it makes 12.0.
         if (text === 'Number' && args.length === 1) {
@@ -1903,7 +1906,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 if (method === 'charCodeAt' && args.length <= 1) return helped('char_code_at');
                 if (method === 'codePointAt' && args.length <= 1) return helped('code_point_at');
                 if (method === 'concat') {
-                    const text = (one) => (textual(one) ? expr(one, inner, ADD + 1) : `str(${expr(one, inner)})`);
+                    const text = (one) => asText(one, inner, ADD + 1);
 
                     return [[expr(object, inner, ADD), ...args.map(text)].join(' + '), ADD];
                 }
@@ -1968,16 +1971,16 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                     return [`${own}.replace(${expr(args[0], inner)}, ${expr(args[1], inner)}, 1)`, PRIMARY];
                 }
             }
+            // JavaScript joins what it is handed as text, null and undefined as
+            // nothing, Python strs alone: a list of strs Python's own join(),
+            // any other utils.py's join().
             if (method === 'join' && sized(object)) {
-                // Python reads the separator first, JavaScript the list.
-                if (args[0] && !ordered(object, args[0])) unsupported(node, 'a join of a list and a separator that both run code');
-
-                const separator = expr(args[0] ?? ts.factory.createStringLiteral(','), inner, PRIMARY);
                 const item = checker.getIndexTypeOfType(checker.getNonNullableType(typeOf(object)), ts.IndexKind.Number);
 
-                // JavaScript joins what it is handed as text, Python strs alone.
-                if (item && !allOf(checker.getNonNullableType(item), ts.TypeFlags.StringLike)) return [`${separator}.join(str(one) for one in ${expr(object, inner)})`, PRIMARY];
-                return [`${separator}.join(${expr(object, inner)})`, PRIMARY];
+                if (!item || !allOf(item, ts.TypeFlags.StringLike)) return helped('join');
+                // Python reads the separator first, JavaScript the list.
+                if (args[0] && !ordered(object, args[0])) unsupported(node, 'a join of a list and a separator that both run code');
+                return [`${expr(args[0] ?? ts.factory.createStringLiteral(','), inner, PRIMARY)}.join(${expr(object, inner)})`, PRIMARY];
             }
             // `parts.at(-1)`, utils.py's at(), None past either end, where
             // Python's index raises.
@@ -2017,7 +2020,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 need('browser', 'window');
                 return [`window.Number.prototype.toLocaleString.call(${[expr(object, inner), ...args.map((one) => expr(one, inner))].join(', ')})`, PRIMARY];
             }
-            if (method === 'toString' && args.length === 0) return [`str(${expr(object, inner)})`, PRIMARY];
+            if (method === 'toString' && args.length === 0) return [asText(object, inner, PRIMARY), PRIMARY];
             // A string's find() is -1 where it finds nothing, as indexOf is,
             // from a place written at 0 or before it; a list's index() raises:
             // utils.py's index_of(), which reads what it looks for once, and a
