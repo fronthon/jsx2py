@@ -201,14 +201,14 @@ def load(url, done):
     writeFileSync(join(project, "src/components/rank.tsx"), "export function rank(names: string[], pick: () => string) {\n  return names.indexOf(pick())\n}\n")
 
     expect(run("src/components/rank.tsx").stdout.trim()).toBe("written src/components/rank.py")
-    expect(read("src/components/rank.py")).toBe("from utils import index_of\n\n\ndef rank(names, pick):\n    return index_of(names, pick())\n")
+    expect(read("src/components/rank.py")).toBe("from jsx2py import index_of\n\n\ndef rank(names, pick):\n    return index_of(names, pick())\n")
   })
 
   it("writes substring() with its bounds in either order, as JavaScript reads them", () => {
     writeFileSync(join(project, "src/components/cut.tsx"), 'export function cut(text: string, from: number, to: number) {\n  return [text.substring(4, 1), text.substring(0, to), text.substring(2, to), text.substring(from, to)]\n}\n')
 
     expect(run("src/components/cut.tsx").stdout.trim()).toBe("written src/components/cut.py")
-    expect(read("src/components/cut.py")).toBe("from utils import substring\n\n\ndef cut(text, from_, to):\n    return [text[1:4], substring(text, 0, to), substring(text, 2, to), substring(text, from_, to)]\n")
+    expect(read("src/components/cut.py")).toBe("from jsx2py import substring\n\n\ndef cut(text, from_, to):\n    return [text[1:4], substring(text, 0, to), substring(text, 2, to), substring(text, from_, to)]\n")
   })
 
   it("writes Number() as JavaScript's own, 0 of an empty text where float() raises", () => {
@@ -280,7 +280,7 @@ def load(url, done):
 
     expect(run("src/components/last.tsx").stdout.trim()).toBe("written src/components/last.py")
     expect(read("src/components/last.py")).toBe(`from javascript import NULL
-from utils import at
+from jsx2py import at
 
 
 def last(labels, index):
@@ -305,7 +305,7 @@ export function same(left: Item, right: Item, rows: Item[], kind: string) {
     )
 
     expect(run("src/components/same.tsx").stdout.trim()).toBe("written src/components/same.py")
-    expect(read("src/components/same.py")).toBe(`from utils import index_of
+    expect(read("src/components/same.py")).toBe(`from jsx2py import index_of
 
 
 def same(left, right, rows, kind):
@@ -424,7 +424,7 @@ def size(names):
     )
 
     expect(run("src/components/placed.tsx").stdout.trim()).toBe("written src/components/placed.py")
-    expect(read("src/components/placed.py")).toBe(`from utils import index_of, last_index_of
+    expect(read("src/components/placed.py")).toBe(`from jsx2py import index_of, last_index_of
 
 
 def placed(labels, text, needle, at):
@@ -450,7 +450,7 @@ def placed(labels, text, needle, at):
     )
 
     expect(run("src/components/ordered.tsx").stdout.trim()).toBe("written src/components/ordered.py")
-    expect(read("src/components/ordered.py")).toBe(`from utils import index_of
+    expect(read("src/components/ordered.py")).toBe(`from jsx2py import index_of
 
 
 def ordered(labels, text, values, needle, words):
@@ -561,7 +561,7 @@ def ordered(labels, text, values, needle, words):
     )
 
     expect(run("src/components/keyed.tsx").stdout.trim()).toBe("written src/components/keyed.py")
-    expect(read("src/components/keyed.py")).toBe(`from utils import entries, keys, values
+    expect(read("src/components/keyed.py")).toBe(`from jsx2py import entries, keys, values
 
 
 def keyed(record, item, numbered):

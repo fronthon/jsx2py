@@ -24,6 +24,7 @@
     "exports": {
         ".": "./src/jsx2py.js",
         "./convert": "./src/convert.js",
+        "./jsx2py.py": "./src/jsx2py.py",
         "./utils.py": "./src/utils.py",
         "./package.json": "./package.json"
     },

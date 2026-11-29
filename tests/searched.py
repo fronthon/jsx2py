@@ -1,4 +1,4 @@
-from utils import at, entries, index_of, keys, last_index_of, substring, values
+from jsx2py import at, entries, index_of, keys, last_index_of, substring, values
 
 pear = {"label": "pear"}
 rows = [{"label": "pear"}, pear]

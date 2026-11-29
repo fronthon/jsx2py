@@ -107,20 +107,25 @@ for (const { file, python, error } of convertFiles(["src/components/team-card.ts
 
 ## The helpers
 
-What Python has not of its own, or has otherwise, the Python imports from
-`utils`: `index_of()` as JavaScript's `indexOf()`, `splice()`, `at()`,
-`substring()`, `reduce()`, `keys()` in an object's order, and shadcn/ui's
-`cn()` and `cva()`, class-variance-authority's. They are `jsx2py/utils.py`,
-which `npx reacthon-ui add` writes into a project as `src/lib/utils.py`.
-Without Reacthon UI, its folder is one of those Reacthon finds Python in:
+What JavaScript means where Python means otherwise, the Python imports from
+`jsx2py`: `index_of()` as JavaScript's `indexOf()`, `to_string()` as its
+`String()`, `splice()`, `at()`, `substring()`, `reduce()`, `keys()` in an
+object's order. They are `jsx2py/jsx2py.py`, of the package, always at the
+version of jsx2py that wrote the calls, and its folder is one of those
+Reacthon finds Python in:
 
 ```js
 // vite.config.js
 import { dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 
-plugins: [reacthon({ path: [dirname(fileURLToPath(import.meta.resolve("jsx2py/utils.py")))] }), react()]
+plugins: [reacthon({ path: [dirname(fileURLToPath(import.meta.resolve("jsx2py/jsx2py.py")))] }), react()]
 ```
+
+shadcn/ui's `cn()` and `cva()`, class-variance-authority's, the Python
+imports from `utils`, as shadcn/ui's TSX imports them from `@/lib/utils`:
+`jsx2py/utils.py`, which `npx reacthon-ui add` writes into a project as
+`src/lib/utils.py`, its own, as shadcn/ui's is.
 
 ## Licence
 

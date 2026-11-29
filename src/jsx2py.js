@@ -95,7 +95,7 @@ const ON_WINDOW = new Set(['navigator', 'setTimeout', 'clearTimeout', 'matchMedi
 
 // Python's keywords, which no name can be, `from` of a date range, and its own
 // functions, which a name would hide: CPython 3.14's keyword.kwlist and the
-// lowercase names of dir(builtins). And utils.py's, which the translation calls.
+// lowercase names of dir(builtins). And jsx2py.py's, which the translation calls.
 const KEYWORDS = new Set(
     'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' ')
 );
@@ -291,10 +291,12 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
         used.add(local);
         return local;
     };
-    // One of utils.py's own, for what Python's or Brython's does otherwise,
-    // imported under its own name, which a name of the module's gives way to.
+    // One of jsx2py.py's own, for what Python's or Brython's does otherwise,
+    // imported under its own name, which a name of the module's gives way to:
+    // of the package, at the version that writes the call, never a copy of
+    // the project's.
     const helper = (local) => {
-        if (!python.get('utils')?.some((one) => one.local === local)) add(python, 'utils', { local, own: true });
+        if (!python.get('jsx2py')?.some((one) => one.local === local)) add(python, 'jsx2py', { local, own: true });
         used.add(local);
     };
     const need = (module, name) => brython.set(module, new Set([...(brython.get(module) ?? []), name]));
@@ -1078,7 +1080,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
     const boolean = (node) => allOf(checker.getNonNullableType(typeOf(node)), ts.TypeFlags.BooleanLike);
     const textual = (node) => allOf(checker.getNonNullableType(typeOf(node)), ts.TypeFlags.StringLike);
     // A value as JavaScript writes it as text: a str as it is, any other by
-    // utils.py's to_string(), `true` and `null`, `NaN`, `1` of 1.0, a list's
+    // jsx2py.py's to_string(), `true` and `null`, `NaN`, `1` of 1.0, a list's
     // items.
     const asText = (node, cx, level) => {
         if (textual(node) && !nullable(node)) return expr(node, cx, level);
@@ -1770,7 +1772,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
         }
         if (text === 'Array.from' && args.length === 1 && !ts.isObjectLiteralExpression(unwrap(args[0]))) return [`list(${expr(args[0], inner)})`, PRIMARY];
         // An object whose keys may be an array's indices, in the order
-        // JavaScript lists them, utils.py's keys(), values() and entries().
+        // JavaScript lists them, jsx2py.py's keys(), values() and entries().
         if (['Object.keys', 'Object.values', 'Object.entries'].includes(text) && indexKeyed(args[0])) {
             const name = text.slice('Object.'.length);
 
@@ -1832,7 +1834,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
             // A number written, `1.9`, `-1`, `NaN`, as JavaScript reads it, or
             // null; and a place as JavaScript's methods read it, its
             // ToIntegerOrInfinity: a number written cut toward 0 as it is
-            // translated, any other value by utils.py's to_integer().
+            // translated, any other value by jsx2py.py's to_integer().
             const written = (one) => {
                 const at = unwrap(one);
 
@@ -1855,7 +1857,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
             // Python's `in` reads its left first: of two that both run code, a
             // search that reads them in JavaScript's order; from a place
             // written, the text past it, `includes("pear", 1)`, from any
-            // other, utils.py's index_of().
+            // other, jsx2py.py's index_of().
             if (method === 'includes' && args.length <= 2 && sized(object) && onText) {
                 const from = args[1] ? counted(args[1]) : 0;
 
@@ -1899,9 +1901,9 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 if (plain[method] && args.length === 0) return [`${own}.${plain[method]}()`, PRIMARY];
                 if (method === 'valueOf' && args.length === 0) return [expr(object, inner), PRIMARY];
                 // `name.charAt(0)`, the one character there, or "" past either
-                // end: at a place written at 0 or past it a slice, utils.py's
+                // end: at a place written at 0 or past it a slice, jsx2py.py's
                 // char_at() at any other; a code, NaN or undefined past either
-                // end, utils.py's char_code_at() and code_point_at().
+                // end, jsx2py.py's char_code_at() and code_point_at().
                 if (method === 'charAt' && args.length <= 1) {
                     const at = args[0] ? counted(args[0]) : 0;
 
@@ -1916,11 +1918,11 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 }
                 if (method === 'lastIndexOf' && args.length === 1) return [`${own}.rfind(${expr(args[0], inner)})`, PRIMARY];
                 // `s.lastIndexOf(text, at)`, the last place at `at` or before
-                // it: utils.py's last_index_of(), as of a list.
+                // it: jsx2py.py's last_index_of(), as of a list.
                 if (method === 'lastIndexOf' && args.length === 2) return helped('last_index_of');
                 // `s.substring(a, b)`, where JavaScript reads a negative as 0,
                 // and its two bounds in either order: places written put in
-                // order, utils.py's substring() where either is not.
+                // order, jsx2py.py's substring() where either is not.
                 if (method === 'substring' && args.length >= 1 && args.length <= 2) {
                     const [start, end] = args.map(counted);
 
@@ -1931,7 +1933,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                     return [`${own}[${low || ''}:${high}]`, PRIMARY];
                 }
                 // `s.substr(a, n)`: places written at 0 or past it a slice,
-                // utils.py's substr() for any other.
+                // jsx2py.py's substr() for any other.
                 if (method === 'substr' && args.length >= 1 && args.length <= 2) {
                     const [start, length] = args.map(counted);
 
@@ -1952,19 +1954,19 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                     need('browser', 'window');
                     return [`window.String.prototype.${method}.call(${[expr(object, inner), ...args.map((one) => expr(one, inner))].join(', ')})`, PRIMARY];
                 }
-                // From a place, read within the text, utils.py's starts_with()
+                // From a place, read within the text, jsx2py.py's starts_with()
                 // and ends_with(), whose place is where the text ends.
                 if (method === 'startsWith' && args.length === 1) return [`${own}.startswith(${expr(args[0], inner)})`, PRIMARY];
                 if (method === 'endsWith' && args.length === 1) return [`${own}.endswith(${expr(args[0], inner)})`, PRIMARY];
                 if (method === 'startsWith' && args.length === 2) return helped('starts_with');
                 if (method === 'endsWith' && args.length === 2) return helped('ends_with');
                 // A length written and a pad of one character, Python's own;
-                // utils.py's pad_start() and pad_end() for the others.
+                // jsx2py.py's pad_start() and pad_end() for the others.
                 if ((method === 'padStart' || method === 'padEnd') && args.length >= 1 && args.length <= 2) {
                     if (!pad || counted(args[0]) === null) return helped(method === 'padStart' ? 'pad_start' : 'pad_end');
                     return [`${own}.${method === 'padStart' ? 'rjust' : 'ljust'}(${[String(counted(args[0])), ...args.slice(1).map((one) => expr(one, inner))].join(', ')})`, PRIMARY];
                 }
-                // A count written at 0 or past it, Python's *; utils.py's
+                // A count written at 0 or past it, Python's *; jsx2py.py's
                 // repeat() for any other, which raises as JavaScript does.
                 if (method === 'repeat' && args.length === 1) {
                     if (counted(args[0]) === null || counted(args[0]) < 0) return helped('repeat');
@@ -1977,7 +1979,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
             }
             // JavaScript joins what it is handed as text, null and undefined as
             // nothing, Python strs alone: a list of strs Python's own join(),
-            // any other utils.py's join().
+            // any other jsx2py.py's join().
             if (method === 'join' && sized(object)) {
                 const item = checker.getIndexTypeOfType(checker.getNonNullableType(typeOf(object)), ts.IndexKind.Number);
 
@@ -1986,7 +1988,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
                 if (args[0] && !ordered(object, args[0])) unsupported(node, 'a join of a list and a separator that both run code');
                 return [`${expr(args[0] ?? ts.factory.createStringLiteral(','), inner, PRIMARY)}.join(${expr(object, inner)})`, PRIMARY];
             }
-            // `parts.at(-1)`, utils.py's at(), None past either end, where
+            // `parts.at(-1)`, jsx2py.py's at(), None past either end, where
             // Python's index raises.
             if (method === 'at' && args.length === 1 && sized(object)) {
                 helper('at');
@@ -1995,7 +1997,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
             // `n.toFixed(2)`, the digits Python's format writes.
             if (method === 'toFixed' && args.length <= 1 && numeric(object)) return [`format(${expr(object, inner)}, ${args[0] ? `f".{${expr(args[0], inner)}}f"` : '".0f"'})`, PRIMARY];
             // `rows.reduce((total, row) => total + row.n, 0)`, a sum; any other,
-            // utils.py's reduce(), functools'.
+            // jsx2py.py's reduce(), functools'.
             if (method === 'reduce' && args.length >= 1 && args.length <= 2 && isFunction(args[0]) && sized(object)) {
                 const fn = unwrap(args[0]);
                 const value = body(fn);
@@ -2027,7 +2029,7 @@ function moduleTranslator(source, checker, program, translated = new Set()) {
             if (method === 'toString' && args.length === 0) return [asText(object, inner, PRIMARY), PRIMARY];
             // A string's find() is -1 where it finds nothing, as indexOf is,
             // from a place written at 0 or before it; a list's index() raises:
-            // utils.py's index_of(), which reads what it looks for once, and a
+            // jsx2py.py's index_of(), which reads what it looks for once, and a
             // text's place within it.
             if (method === 'indexOf' && args.length <= 2 && sized(object)) {
                 if (onText && (!args[1] || (counted(args[1]) !== null && counted(args[1]) <= 0))) return [`${own}.find(${expr(args[0], inner)})`, PRIMARY];
